@@ -53,10 +53,11 @@ small{display:block;color:#546a63;font-size:13px;margin-top:15px}
       }
     })
   }
+  const render=location.pathname.endsWith('/render-458.html')
   let data
   try{
     if(!crypto.subtle)throw Error()
-    const res=await fetch('./scene.bin',{cache:'no-cache'})
+    const res=await fetch(render?'./render-458.bin':'./scene.bin',{cache:'no-cache'})
     if(!res.ok)throw Error()
     data=new Uint8Array(await res.arrayBuffer())
   }catch{
@@ -65,6 +66,16 @@ small{display:block;color:#546a63;font-size:13px;margin-top:15px}
   }
   const decrypt=key=>crypto.subtle.decrypt({name:'AES-GCM',iv:data.subarray(16,28)},key,data.subarray(28))
   function show(bytes){
+    if(render){
+      document.title='Кухня-гостиная · Квартира №458'
+      const image=new Image()
+      image.alt='Визуализация кухни-гостиной квартиры №458'
+      image.src=URL.createObjectURL(new Blob([bytes],{type:'image/png'}))
+      image.style='width:100%;height:100dvh;object-fit:contain;display:block'
+      document.body.style='padding:0;background:#132522;display:block'
+      document.body.replaceChildren(image)
+      return
+    }
     document.open()
     document.write(new TextDecoder().decode(bytes))
     document.close()
