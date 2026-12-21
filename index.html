@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Белый Град · Вход</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 75% 0,#376558,transparent 70%),#102f2b;color:#133e36;font:16px/1.45 system-ui,sans-serif}
+main{width:min(380px,100%);background:#fffef9;padding:clamp(22px,6vw,36px);border-radius:24px;box-shadow:0 24px 80px #001c1e55}
+h1{font-size:30px;letter-spacing:-1px;margin:12px 0 2px}
+p{margin:0 0 24px;color:#516860}
+label{font-weight:600;font-size:14px}
+input,button{width:100%;font:inherit;border:1px solid #becdc6;border-radius:12px;padding:13px 15px;margin-top:8px}
+button{color:white;background:#174b40;font-weight:600;border:0;cursor:pointer;margin-top:14px}
+button:hover{background:#206154}
+button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:3px solid #c89748;outline-offset:2px}
+small{display:block;color:#546a63;font-size:13px;margin-top:15px}
+#status{color:#973320}
+</style>
+<main>
+<svg viewBox="0 0 36 36" width="48" height="48" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#174b40"/><path d="M8 26V13l8-4v17m4 0V6l8 4v16M5 26h26" fill="none" stroke="#fcf7e9" stroke-width="1.8"/></svg>
+<h1>Белый Град</h1><p>Мытищи · 3D-прогулка</p>
+<form hidden>
+<label for="pass">Пароль для доступа</label>
+<input id="pass" type="password" autocomplete="current-password" required>
+<button>Открыть прогулку</button>
+<small>Этот браузер запомнит доступ на устройстве.</small>
+</form>
+<small id="status" role="status">Загрузка…</small>
+<noscript>Для просмотра включите JavaScript.</noscript>
+</main>
+<script>
+(async()=>{
+  const form=document.querySelector('form'),input=document.querySelector('input')
+  const button=document.querySelector('button'),status=document.querySelector('#status')
+  const name='bely-grad-'+new URL('.',location.href).pathname
+  function cache(key){
+    return new Promise((resolve,reject)=>{
+      const req=indexedDB.open(name,1)
+      req.onupgradeneeded=()=>req.result.createObjectStore('access')
+      req.onerror=req.onblocked=()=>reject()
+      req.onsuccess=()=>{
+        const db=req.result
+        const tx=db.transaction('access',key?'readwrite':'readonly')
+        const store=tx.objectStore('access')
+        tx.onabort=()=>reject()
+        try{
+          const op=key?store.put(key,'scene'):store.get('scene')
+          tx.oncomplete=()=>resolve(op.result)
+        }catch(e){reject(e)}
+        db.close()
+      }
+    })
+  }
+  let data
+  try{
+    if(!crypto.subtle)throw Error()
+    const res=await fetch('./scene.bin',{cache:'no-cache'})
+    if(!res.ok)throw Error()
+    data=new Uint8Array(await res.arrayBuffer())
+  }catch{
+    status.textContent='Не удалось загрузить сцену. Проверьте подключение и обновите страницу.'
+    return
+  }
+  const decrypt=key=>crypto.subtle.decrypt({name:'AES-GCM',iv:data.subarray(16,28)},key,data.subarray(28))
+  function show(bytes){
+    document.open()
+    document.write(new TextDecoder().decode(bytes))
+    document.close()
+  }
+  const saved=await cache().catch(()=>null)
+  if(saved){
+    const bytes=await decrypt(saved).catch(()=>null)
+    if(bytes)return show(bytes)
+  }
+  status.textContent=''
+  form.hidden=false
+  input.focus()
+  form.onsubmit=async e=>{
+    e.preventDefault()
+    if(button.disabled)return
+    button.disabled=true
+    status.textContent='Проверяем пароль…'
+    const seed=await crypto.subtle.importKey('raw',new TextEncoder().encode(input.value),'PBKDF2',false,['deriveKey'])
+    const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:data.subarray(0,16),iterations:600000},seed,{name:'AES-GCM',length:256},false,['decrypt'])
+    const bytes=await decrypt(key).catch(()=>null)
+    if(!bytes){
+      status.textContent='Неверный пароль. Попробуйте ещё раз.'
+      button.disabled=false
+      input.select()
+      return
+    }
+    input.value=''
+    await cache(key).catch(()=>{})
+    show(bytes)
+  }
+})()
+</script>
+</html>
